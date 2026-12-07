@@ -180,6 +180,14 @@ def main():
     stage = next(i for i in codex["items"] if i["key"] == "stage")
     check("Codex setup reads the stage from CLAUDE.local.md, as Claude setup does",
           stage["action"] == "none" and stage["value"] == "prototype", stage)
+    # Codex loads a non-empty override INSTEAD of AGENTS.md, so its Stage wins (scoped
+    # check of the review fixes, 2026-12-07: read last, AGENTS.md's line won).
+    pb = repo(tmp, "codex-override-wins", {"AGENTS.md": "**Stage: released**\n",
+                                           "AGENTS.override.md": "**Stage: prototype**\n"})
+    codex, _, _ = plan_of(env, pb, "--codex")
+    stage = next(i for i in codex["items"] if i["key"] == "stage")
+    check("Codex setup reads the override in place of AGENTS.md",
+          stage["action"] == "none" and stage["value"] == "prototype", stage)
     # v3.13.0: the main set is plan lines, not a round; their pickers stay for Modify setup
     check("fresh: record, stage, names, upkeep are plan lines, not a round",
           st["rounds"] == []

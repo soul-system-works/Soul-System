@@ -92,9 +92,20 @@ It previews a portable addition to `AGENTS.md` (or its active override) and uses
 the same record as Claude Code. If you previously initialized with a local contract
 path, run init once to migrate that block. In the CLI, review the bundled hooks
 with `/hooks` to enable automatic contract delivery and the completion reminder.
-Update a Git marketplace install with `codex plugin marketplace upgrade soul-system-codex`.
-Updates can require a fresh hook review. See the
-[Codex host guide](operations/codex.md) for coverage and supported workflows.
+Updating: see below. See the [Codex host guide](operations/codex.md) for coverage and supported workflows.
+
+## Updates
+
+Each release raises the plugin's version number; that is the change both tools look for.
+
+- **Claude Code:** turn on auto-update once, in `/plugin` → Marketplaces →
+  soul-system → enable auto-update. It is off by default for marketplaces outside
+  Anthropic's, and a plugin cannot turn it on for you. A new version loads at the next
+  start (or `/reload-plugins`). By hand: `claude plugin update soul-system@soul-system`.
+- **Codex:** the CLI (0.174.0) refreshes Git marketplaces when it starts, though its
+  docs do not say so. If a new version has not arrived, run
+  `codex plugin marketplace upgrade soul-system-codex` and start a new session. An
+  update can ask for a fresh hook review (`/hooks`).
 
 ## The philosophy
 

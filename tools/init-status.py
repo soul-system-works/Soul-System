@@ -849,12 +849,13 @@ def check_stage(c, *, codex=False):
     # holding the import.
     # Codex reads the same files in the same order, so a Stage kept in CLAUDE.local.md
     # is found and never asked again into a tracked CLAUDE.md (review of the Codex
-    # branch); it adds a non-empty AGENTS.override.md, which Codex loads instead of
-    # AGENTS.md. Fence: tools/test_init_status.py (Codex stage cases).
+    # branch); a non-empty AGENTS.override.md takes AGENTS.md's place, because Codex
+    # loads it instead of AGENTS.md (read last, AGENTS.md's line won: scoped check,
+    # 2026-12-07). Fence: tools/test_init_status.py (Codex stage cases).
     p = c["project"]
     files = IMPORTERS
     if codex and (_read(os.path.join(p, "AGENTS.override.md")) or "").strip():
-        files = IMPORTERS + ("AGENTS.override.md",)
+        files = tuple("AGENTS.override.md" if f == "AGENTS.md" else f for f in IMPORTERS)
     phase = None
     for f in files:
         for ln in (_read(os.path.join(p, f)) or "").splitlines():

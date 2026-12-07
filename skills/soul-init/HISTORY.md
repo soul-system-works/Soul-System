@@ -26,3 +26,6 @@ owner says off, asked once.
 setup (use, modify, explain, not now), answers held until go; the public question
 dropped; the vault as two steps with no labels, a new vault made here, tags in
 Obsidian's form (SOUL-I090 weighed one written round and did not take it).
+**Amended:** 2026-12-07 (v3.14.1) — one closing line when plugin updates are off:
+how to turn on Claude Code auto-update (Codex refreshes Git marketplaces at start, so
+nothing there). The Body asked for it: the owner turns updates on; a plugin cannot.

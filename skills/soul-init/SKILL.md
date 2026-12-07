@@ -201,7 +201,15 @@ or to report a problem. The tool calls already show the work.
      protection is on —
      `gh api repos/<owner>/<repo> --jq .security_and_analysis.secret_scanning_push_protection.status`;
    - the record moved into the vault: what `vault.py sync .` printed — `NOT PUSHED`
-     means committed on this machine but not yet on the vault's server.
+     means committed on this machine but not yet on the vault's server;
+   - Claude Code plugin updates are off, so Soul fixes will not arrive by themselves:
+     only when the marketplace Soul came from is not a local folder and has no
+     `"autoUpdate": true` — neither in `~/.claude/plugins/known_marketplaces.json` nor
+     in its `extraKnownMarketplaces` entry in a settings file — say "turn on updates:
+     `/plugin` → Marketplaces → <its name> → enable auto-update" (off by default
+     outside Anthropic's marketplaces; a plugin cannot set it). Under Codex say
+     nothing: its CLI refreshes Git marketplaces at start. The Body asked for this
+     line, 2026-12-07: the owner turns updates on, Soul only says how.
 
    **The outside-files dialog goes in the bottom line on the run that wrote the
    import or moved the record into the vault** — as its own 🙋 item ("approve the
