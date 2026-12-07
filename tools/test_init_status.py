@@ -139,6 +139,31 @@ def main():
     check("fresh: fresh is true", st["fresh"] is True, st)
     check("fresh: import is a repair, not a question", by["import"]["action"] == "repair",
           by.get("import"))
+    codex, codex_plan, reply = plan_of(env, p1, "--codex", "--ask", "import")
+    check("Codex setup leaves Claude imports out of its questions and repairs",
+          reply.returncode == 0 and not {"import", "mind"} & {i["key"] for i in codex["items"]}
+          and all("import" not in round_keys for round_keys in codex["rounds"])
+          and "import" not in str(codex_plan), codex)
+    prompt = codex_plan.get("prompt", "")
+    check("Codex setup prompt includes the storage question and final approval choices",
+          prompt.startswith(codex_plan["text"])
+          and "re-read an existing handoff after compaction" in prompt
+          and "Only on this machine" in prompt
+          and "Nothing is written until you say go" in prompt
+          and "- Use default setup" in prompt and "- Not now" in prompt
+          and "prompt" not in st["plan"], prompt)
+    pc = repo(tmp, "codex-revisit", {".soul/init.md": "import: leave\nupkeep: off\n"})
+    reply = run(env, "revisit", pc, "--codex")
+    with open(os.path.join(pc, ".soul", "init.md"), encoding="utf-8") as file:
+        remembered = file.read()
+    check("Codex revisit keeps Claude's saved import answer",
+          reply.returncode == 0 and "import: leave" in remembered
+          and "upkeep: off" not in remembered, remembered)
+    po = repo(tmp, "codex-override", {"AGENTS.override.md": "**Stage: prototype**\n"})
+    codex, _, _ = plan_of(env, po, "--codex")
+    stage = next(i for i in codex["items"] if i["key"] == "stage")
+    check("Codex setup keeps the stage in an active override",
+          stage["action"] == "none" and stage["value"] == "prototype", stage)
     # v3.13.0: the main set is plan lines, not a round; their pickers stay for Modify setup
     check("fresh: record, stage, names, upkeep are plan lines, not a round",
           st["rounds"] == []

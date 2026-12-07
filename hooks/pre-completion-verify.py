@@ -100,7 +100,7 @@ def main() -> None:
     if not transcript_path or not os.path.exists(transcript_path):
         sys.exit(0)
 
-    shipped, claimed = _scan(transcript_path)
+    shipped, claimed = _scan(transcript_path, data.get("last_assistant_message"))
     if not (shipped and claimed):
         sys.exit(0)
 
@@ -166,7 +166,7 @@ def _emit_verdict(cwd: str, data: dict) -> None:
     feedback in the turn. Fail-safe like _emit_event. Fence: hooks/test_verdict.py.
     """
     try:
-        verdict = _read_verdict(data.get("transcript_path") or "")
+        verdict = _read_verdict(data.get("transcript_path") or "", data.get("last_assistant_message"))
         if verdict:
             payload = {"verdict": verdict, "self_reported": True}
             delegation = _delegation_counts(cwd, data.get("session_id"))
@@ -218,7 +218,7 @@ def _delegation_counts(cwd: str, session_id):
         return None
 
 
-def _read_verdict(transcript_path: str):
+def _read_verdict(transcript_path: str, last_message=None):
     records = _tail_records(transcript_path) or []
     mark = None
     for i in range(len(records) - 1, -1, -1):
@@ -237,6 +237,10 @@ def _read_verdict(transcript_path: str):
         if (r.get("message") or {}).get("role") == "assistant"
         for b in _content(r) if isinstance(b, dict) and b.get("type") == "text"
     )
+    # Stop can deliver the reply before its text reaches the transcript.
+    # Only use it after the transcript attributes the block to our checklist.
+    if isinstance(last_message, str) and last_message and not reply.endswith(last_message):
+        reply += "\n" + last_message
     return _classify_reply(reply)
 
 
@@ -373,7 +377,7 @@ def _is_soul_project(cwd: str) -> bool:
     return False
 
 
-def _scan(transcript_path: str):
+def _scan(transcript_path: str, last_message=None):
     """Return (shipped_artifact, claimed_completion) for the CURRENT turn only.
 
     The scan is sliced to records after the last genuine user turn — not a flat
@@ -397,7 +401,9 @@ def _scan(transcript_path: str):
     turn = records[start:]
 
     shipped = False
-    claim_text = []
+    # The Stop payload can carry the final reply before the JSONL write lands.
+    # The edit must still come from the current transcript turn.
+    claim_text = [last_message] if isinstance(last_message, str) else []
     for rec in turn:
         for block in _content(rec):
             if not isinstance(block, dict):
@@ -433,9 +439,13 @@ def _tail_records(transcript_path: str):
         if not ln:
             continue
         try:
-            records.append(json.loads(ln))
+            record = json.loads(ln)
         except Exception:
             continue
+        # Claude also logs copies of messages sent to its API. They can echo
+        # an edit or hook feedback without the original turn metadata.
+        if isinstance(record, dict) and record.get("type") != "api-request-blob":
+            records.append(record)
     return records
 
 

@@ -3,10 +3,11 @@
 Run: python3 -B -m unittest discover -s tools -p 'test_codex_project.py' -v
 """
 
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stdout
 import importlib.util
 import io
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -73,21 +74,28 @@ class ProjectWiring(unittest.TestCase):
                 wiring.wire(self.project)
             self.assertEqual(target.read_text(), text)
 
-    def test_missing_reference_is_a_gap(self):
-        self.assertFalse(wiring.status(self.project)["contract_readable"])
-        target = wiring.wire(self.project)
-        text = target.read_text()
-        reference = wiring.contract_reference(text)
-        target.write_text(text.replace(str(reference), str(self.project / "missing.md")))
-        self.assertFalse(wiring.status(self.project)["contract_readable"])
+    def legacy_block(self, reference):
+        target = self.project / "AGENTS.md"
+        target.write_text(f"# Project\n{wiring.START}\nSoul contract: `{reference}`.\n"
+                          f"{wiring.END}\nKeep this rule.\n")
+        return target
 
-    def test_different_contract_is_stale(self):
-        target = wiring.wire(self.project)
+    def test_legacy_missing_reference_is_migrated(self):
+        self.assertEqual(wiring.status(self.project)["wiring"], "missing")
+        missing = self.project / "missing.md"
+        target = self.legacy_block(missing)
+        self.assertEqual(wiring.status(self.project)["wiring"], "legacy")
+        self.assertFalse(wiring.status(self.project)["contract_readable"])
+        wiring.wire(self.project)
+        self.assertEqual(wiring.status(self.project)["wiring"], "portable")
+        self.assertNotIn(str(missing), target.read_text())
+        self.assertTrue(target.read_text().startswith("# Project\n"))
+        self.assertTrue(target.read_text().endswith("\nKeep this rule.\n"))
+
+    def test_different_legacy_contract_is_stale(self):
         other = self.project / "old-contract.md"
         other.write_text("Old instructions\n")
-        text = target.read_text()
-        reference = wiring.contract_reference(text)
-        target.write_text(text.replace(str(reference), str(other)))
+        self.legacy_block(other)
         status = wiring.status(self.project)
         self.assertTrue(status["contract_readable"])
         self.assertFalse(status["contract_matches_installed"])
@@ -120,83 +128,39 @@ class ProjectWiring(unittest.TestCase):
         (clone / "SYSTEM-VERSION.md").unlink()
         self.assertEqual(wiring.wire(clone), clone / "AGENTS.md")
 
-    def cache_install(self, version="9.9.9", contract="contract\n"):
-        home = self.project / "codex-home"
-        root = home / "plugins" / "cache" / "mkt" / "soul-system" / version
-        (root / "operations").mkdir(parents=True)
-        (root / "operations" / "CLAUDE.md").write_text(contract)
-        return home, root
-
-    def wire_from(self, root):
-        target = self.project / "adopter"
-        target.mkdir(exist_ok=True)
-        err = io.StringIO()
-        with patch.object(wiring, "ROOT", root), redirect_stderr(err):
-            wiring.wire(target)
-        return wiring.contract_reference((target / "AGENTS.md").read_text()), err.getvalue()
-
     def test_show_prints_the_exact_block_and_writes_nothing(self):
-        home, root = self.cache_install()
-        target = self.project / "adopter"
-        target.mkdir()
-        out, err = io.StringIO(), io.StringIO()
-        with patch.object(wiring, "ROOT", root), redirect_stdout(out), redirect_stderr(err):
-            wiring.wire(target, dry_run=True)
-        self.assertFalse((target / "AGENTS.md").exists())
-        self.assertIn("pinned to plugin version 9.9.9", out.getvalue())
-        with patch.object(wiring, "ROOT", root), redirect_stderr(io.StringIO()):
-            wiring.wire(target)
-        written = (target / "AGENTS.md").read_text()
+        out = io.StringIO()
+        with redirect_stdout(out):
+            target = wiring.wire(self.project, dry_run=True)
+        self.assertFalse(target.exists())
+        wiring.wire(self.project)
+        written = target.read_text()
         block = written[written.index(wiring.START):written.index(wiring.END) + len(wiring.END)]
         self.assertIn(block, out.getvalue())
+        out = io.StringIO()
+        with redirect_stdout(out):
+            wiring.wire(self.project, dry_run=True)
+        self.assertIn("wiring is current", out.getvalue())
 
-    def test_versioned_cache_only_is_pinned_with_warning(self):
-        home, root = self.cache_install()
-        reference, err = self.wire_from(root)
-        self.assertEqual(reference, root / "operations" / "CLAUDE.md")
-        self.assertIn("pinned to plugin version 9.9.9", err)
-        self.assertIn("re-run $soul-system:soul-init", err)
-
-    def test_local_marketplace_source_is_preferred(self):
-        home, root = self.cache_install()
-        source = self.project / "checkout"
-        (source / "operations").mkdir(parents=True)
-        (source / "operations" / "CLAUDE.md").write_text("contract\n")
-        (home / "config.toml").write_text(
-            f'[marketplaces.mkt]\nsource_type = "local"\nsource = "{source}"\n')
-        reference, err = self.wire_from(root)
-        self.assertEqual(reference, source / "operations" / "CLAUDE.md")
-        self.assertNotIn("pinned", err)
-        self.assertIn("local marketplace source", err)  # the agent is told why
-
-    def test_git_marketplace_tmp_clone_is_not_used(self):
-        # Unversioned but under .tmp with undocumented permanence: a reference that
-        # could vanish silently is worse than a pinned one that warns (SOUL-F038).
-        home, root = self.cache_install()
-        clone = home / ".tmp" / "marketplaces" / "mkt"
-        (clone / "operations").mkdir(parents=True)
-        (clone / "operations" / "CLAUDE.md").write_text("contract\n")
-        reference, err = self.wire_from(root)
-        self.assertEqual(reference, root / "operations" / "CLAUDE.md")
-        self.assertIn("pinned to plugin version 9.9.9", err)
-
-    def test_different_unversioned_contract_falls_back_to_pinned(self):
-        home, root = self.cache_install()
-        source = self.project / "checkout"
-        (source / "operations").mkdir(parents=True)
-        (source / "operations" / "CLAUDE.md").write_text("newer contract\n")
-        (home / "config.toml").write_text(
-            f'[marketplaces.mkt]\nsource_type = "local"\nsource = "{source}"\n')
-        reference, err = self.wire_from(root)
-        self.assertEqual(reference, root / "operations" / "CLAUDE.md")
-        self.assertIn("pinned to plugin version 9.9.9", err)
-
-    def test_reference_is_absolute_even_under_home(self):
-        home, root = self.cache_install()
-        with patch.object(Path, "home", return_value=self.project):
-            reference, _ = self.wire_from(root)
-        self.assertTrue(reference.is_absolute())
-        self.assertNotIn("`~/", (self.project / "adopter" / "AGENTS.md").read_text())
+    def test_portable_block_survives_plugin_upgrade_and_removed_cache(self):
+        cache = self.project / "cache"
+        old = cache / "1.0"
+        new = cache / "2.0"
+        for root in (old, new):
+            contract = root / wiring.CONTRACT
+            contract.parent.mkdir(parents=True)
+            contract.write_text(root.name)
+        with patch.object(wiring, "ROOT", old):
+            target = wiring.wire(self.project)
+            before = target.read_bytes()
+            self.assertNotIn(str(old).encode(), before)
+        shutil.rmtree(old)
+        with patch.object(wiring, "ROOT", new):
+            status = wiring.status(self.project)
+            self.assertEqual(status["contract"], str(new / wiring.CONTRACT))
+            self.assertTrue(status["contract_matches_installed"])
+            wiring.wire(self.project)
+        self.assertEqual(target.read_bytes(), before)
 
     def test_missing_installed_contract_prevents_wiring(self):
         with patch.object(wiring, "ROOT", self.project / "missing-plugin"):

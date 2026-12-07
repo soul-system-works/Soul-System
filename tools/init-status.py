@@ -74,6 +74,7 @@ HEADER = ("# /soul-init's remembered answers (tools/init-status.py).\n"
 KEYS = ("import", "vault-link", "sidecar", "record", "public", "names", "hand-hooks",
         "history-scan", "stage", "layout", "line-endings", "mind", "existing-store", "upkeep")
 RECORDABLE = tuple(k for k in KEYS if k not in ("layout", "mind"))
+CLAUDE_INIT_ITEMS = ("import", "mind")
 # CLAUDE.local.md: the gitignored local file; a project going public keeps its wiring
 # there, and /soul-init then writes there, never into a tracked CLAUDE.md (mining pass 3,
 # SOUL-234; tools/dispatch.py already read it).
@@ -435,7 +436,9 @@ def record(project, key, value):
     return 0
 
 
-def revisit(project, keys):
+def revisit(project, keys, *, codex=False):
+    if codex and set(keys) & set(CLAUDE_INIT_ITEMS):
+        raise InitError("Claude import preferences are managed in Claude Code.")
     lines, have = read_answers(project)
     if not have:
         print("nothing recorded in {}".format(ANSWERS))
@@ -443,7 +446,8 @@ def revisit(project, keys):
     out, removed = [], []
     for ln in lines:
         m = LINE_RE.match(ln)
-        if m and m.group(2) and (not keys or m.group(1) in keys):
+        if (m and m.group(2) and (not keys or m.group(1) in keys)
+                and not (codex and m.group(1) in CLAUDE_INIT_ITEMS)):
             removed.append(ln)
             continue
         out.append(ln)
@@ -839,13 +843,21 @@ def check_history_scan(c):
     return _item("history-scan", "ask", value, date, src, stale)
 
 
-def check_stage(c):
+def check_stage(c, *, codex=False):
     # Every instruction file: /soul-stage writes root CLAUDE.md (AGENTS.md in a Codex-only
     # project; CLAUDE.local.md when the wiring is there), which need not be the file
     # holding the import.
     p = c["project"]
+    files = IMPORTERS
+    if codex:
+        if os.path.isfile(os.path.join(p, "CLAUDE.md")):
+            files = ("CLAUDE.md",)
+        elif (_read(os.path.join(p, "AGENTS.override.md")) or "").strip():
+            files = ("AGENTS.override.md",)
+        else:
+            files = ("AGENTS.md",)
     phase = None
-    for f in IMPORTERS:
+    for f in files:
         for ln in (_read(os.path.join(p, f)) or "").splitlines():
             m = STAGE_RE.match(ln)
             if m:
@@ -860,10 +872,11 @@ def check_stage(c):
         return _recorded("stage", rec, detail="No stage chosen — treated as released until "
                          "you choose (/soul-stage)." + note)
     if rec:
-        return _item("stage", "ask", rec[0], rec[1], "recorded", "Recorded {}, but no "
-                     "**Stage:** line is in CLAUDE.md, .claude/CLAUDE.md, AGENTS.md or "
-                     "CLAUDE.local.md."
-                     .format(rec[0]) + note)
+        locations = files[0] if codex else (
+            "CLAUDE.md, .claude/CLAUDE.md, AGENTS.md or CLAUDE.local.md"
+        )
+        return _item("stage", "ask", rec[0], rec[1], "recorded",
+                     "Recorded {}, but no **Stage:** line is in {}.".format(rec[0], locations) + note)
     return _item("stage", "ask", detail="No **Stage:** line; treated as released." + note)
 
 
@@ -1033,8 +1046,18 @@ def check_upkeep(c):
 
 # ---------------------------------------------------------------- questions and rounds
 
-def render_question(key, public=None, vault=None, path=None, n=None, members=()):
-    q = QUESTIONS[key]
+CODEX_UPKEEP_QUESTION = {
+    "group": "main", "multi": False,
+    "text": "Should Codex re-read the handoff after compaction?",
+    "options": [
+        {"value": "on", "label": "Yes", "description": "re-read an existing handoff after compaction"},
+        {"value": "off", "label": "No", "description": "leave the compaction reminder off"},
+    ],
+}
+
+
+def render_question(key, public=None, vault=None, path=None, n=None, members=(), *, codex=False):
+    q = CODEX_UPKEEP_QUESTION if codex and key == "upkeep" else QUESTIONS[key]
     text, rec = q["text"], 0
     if key == "stage":  # how settled a project is only the owner knows
         rec = None
@@ -1331,6 +1354,9 @@ def _says(c, key, value):
     """(label, what the plan says it does, what it adds) for one value of a line."""
     label, says, adds = PLAN[key]["values"][value]
     says = says.replace("|", "", 1)
+    if c.get("codex") and key == "upkeep":
+        says = ("On: re-read an existing handoff after compaction." if value == "on"
+                else "Off: no handoff reminder after compaction.")
     if key == "line-endings" and value == "yes":
         e = c.get("eol") or {"files": 0, "adds_rule": True, "repos": 1}
         n = e["files"]
@@ -1497,21 +1523,30 @@ def build_plan(c, found, public, keys, choose, extras):
     screen.append({"key": "next", "text": NEXT_TEXT, "options": opts, "multi": False,
                    "group": "plan", "recommended": 0})
     vp = vault_plan(c["project"])
-    return {"lines": lines, "go": go, "todo": todo, "text": text, "modified": modified,
+    plan = {"lines": lines, "go": go, "todo": todo, "text": text, "modified": modified,
             "screen": screen, "change_rounds": change_rounds,
             "followups": vp["followups"], "vault_default": vp["vault_default"],
             "more": more}
+    if c.get("codex"):
+        sections = [text]
+        for question in screen:
+            choices = ["- {} — {}".format(option["label"], option["description"])
+                       for option in question["options"]]
+            sections.append("\n".join([question["text"], "", *choices]))
+        plan["prompt"] = "\n\n".join(sections)
+    return plan
 
 
 # ---------------------------------------------------------------- explanations
 
-def _choices(key):
+def _choices(key, *, codex=False):
     """[(value, label, description)] for the explanations, from the question wording."""
     if key in EXTRAS:
         m = QUESTIONS["extras"]["members"][key]
         return [("yes", m["label"], m["description"]),
                 ("declined" if key == "history-scan" else "no", "No", EXTRA_NO[key])]
-    return [(o["value"], o["label"], o["description"]) for o in QUESTIONS[key]["options"]]
+    q = CODEX_UPKEEP_QUESTION if codex and key == "upkeep" else QUESTIONS[key]
+    return [(o["value"], o["label"], o["description"]) for o in q["options"]]
 
 
 def _sentence(text):
@@ -1519,19 +1554,19 @@ def _sentence(text):
     return text[0].upper() + text[1:] + "."
 
 
-def explain_parts(key):
+def explain_parts(key, *, codex=False):
     p = PLAN[key]
     opts = [(label + (" (the default)" if value == p["default"] else ""), _sentence(desc))
-            for value, label, desc in _choices(key)]
+            for value, label, desc in _choices(key, codex=codex)]
     return {"name": p["name"], "meaning": p["meaning"], "options": opts,
             "more": p["more"], "revisit": "/soul-init revisit {}".format(key)}
 
 
-def explain_block(key):
+def explain_block(key, *, codex=False):
     """One item's explanation, as Markdown: an icon and a bold name, then a bullet for
     each choice (the owner, at the trial: "needs better formatting or just an icon for
     each item. the white runs together")."""
-    e = explain_parts(key)
+    e = explain_parts(key, codex=codex)
     out = ["{} **{}** \u2014 {}".format(PLAN[key]["icon"], e["name"], e["meaning"])]
     for label, desc in e["options"]:
         base, dflt, _ = label.partition(" (the default)")
@@ -1549,12 +1584,12 @@ def repairs_block(name, keys):
     return "\n".join(out)
 
 
-def explain_text(st):
+def explain_text(st, *, codex=False):
     plan = st.get("plan")
     if not plan:
         return "Nothing here waits for an answer, so there is no plan to explain.\n"
     out = [repairs_block(ln["name"], ln["default"]["value"]) if ln["key"] == "repairs"
-           else explain_block(ln["key"]) for ln in plan["lines"]]
+           else explain_block(ln["key"], codex=codex) for ln in plan["lines"]]
     return "\n\n".join(out) + "\n"
 
 
@@ -1654,18 +1689,20 @@ def doc(check):
     return 0
 
 
-def status(project, force=(), choose=None):
+def status(project, force=(), choose=None, *, codex=False):
     choose = dict(choose or {})
     c = gather(project)
+    c["codex"] = codex
     vault_item = check_vault_link(c)
     public = check_public(c)
     found = {
-        "import": check_import(c), "vault-link": vault_item, "sidecar": check_sidecar(c),
+        "import": None if codex else check_import(c), "vault-link": vault_item,
+        "sidecar": check_sidecar(c),
         "record": check_record(c, vault_item, public["value"]), "public": public,
         "names": check_names(c), "hand-hooks": check_hand_hooks(c),
-        "history-scan": check_history_scan(c), "stage": check_stage(c),
+        "history-scan": check_history_scan(c), "stage": check_stage(c, codex=codex),
         "layout": check_layout(c), "line-endings": check_line_endings(c),
-        "mind": check_mind(c), "existing-store": check_existing_store(c),
+        "mind": None if codex else check_mind(c), "existing-store": check_existing_store(c),
         "upkeep": check_upkeep(c),
     }
     # --ask: the owner's way back to a question an inferred or recorded answer settled.
@@ -1691,7 +1728,8 @@ def status(project, force=(), choose=None):
             i["group"] = "extras"
             continue
         i["question"] = render_question(k, public=public["value"], vault=c["vault"],
-                                        path=i.pop("path", None), n=i.pop("count", None))
+                                        path=i.pop("path", None), n=i.pop("count", None),
+                                        codex=codex)
         i["group"] = i["question"]["group"]
     # The single-question rounds come first, as before. A key forced with --ask is asked
     # directly as today's picker (that is how /soul-init revisit asks) and is never a
@@ -1807,6 +1845,9 @@ def main():
     v = sub.add_parser("revisit", help="forget answers (all when no key is named)")
     v.add_argument("project")
     v.add_argument("keys", nargs="*")
+    for command in (s, e, v):
+        command.add_argument("--codex", action="store_true",
+                             help="leave Claude instruction imports to Claude Code")
     try:
         args = ap.parse_args()
     except SystemExit as exc:
@@ -1821,9 +1862,9 @@ def main():
         if args.cmd == "record":
             return record(project, args.key, " ".join(args.value))
         if args.cmd == "revisit":
-            return revisit(project, args.keys)
+            return revisit(project, args.keys, codex=args.codex)
         if args.cmd == "explain":
-            sys.stdout.write(explain_text(status(project)))
+            sys.stdout.write(explain_text(status(project, codex=args.codex), codex=args.codex))
             return 0
         choose = parse_choose(args.choose)
         skip = [k for k in args.ask if k not in FORCEABLE]
@@ -1831,7 +1872,7 @@ def main():
             print("init-status: --ask ignores {} (asked only when the files call for it; "
                   "forceable: {})".format(", ".join(skip), ", ".join(FORCEABLE)),
                   file=sys.stderr)
-        st = status(project, force=args.ask, choose=choose)
+        st = status(project, force=args.ask, choose=choose, codex=args.codex)
         if args.json:
             print(json.dumps(st, indent=2))
         else:

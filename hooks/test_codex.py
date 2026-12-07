@@ -83,6 +83,22 @@ class CodexEvents(unittest.TestCase):
         context = json.loads(self.event("SessionStart")[1])["hookSpecificOutput"]["additionalContext"]
         self.assertNotIn("Mind change", context)
 
+    def test_compaction_reminds_only_when_cursor_exists_and_upkeep_is_enabled(self):
+        def context():
+            payload = json.loads(self.event("SessionStart", source="compact")[1])
+            return payload["hookSpecificOutput"]["additionalContext"]
+
+        with patch.object(adapter, "_guard_session_note") as guard:
+            self.assertNotIn("Context was compacted.", context())
+            cursor = self.project / ".soul" / "handoff.md"
+            cursor.parent.mkdir()
+            cursor.write_text("Keep the next step here.\n")
+            self.assertIn("Before other work, re-read .soul/handoff.md.", context())
+            (cursor.parent / "init.md").write_text("upkeep: off\n")
+            self.assertNotIn("Context was compacted.", context())
+            self.assertEqual(cursor.read_text(), "Keep the next step here.\n")
+            guard.assert_not_called()
+
     def test_ordinary_soul_word_does_not_scope(self):
         (self.project / "AGENTS.md").write_text("Soul music project.\n")
         self.assertEqual(self.event("SessionStart"), (0, "", ""))

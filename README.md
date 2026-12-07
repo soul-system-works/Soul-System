@@ -77,18 +77,24 @@ drifted too when the record was missing (pre-registered experiments, May–June 
 
 ## Codex (preview)
 
-From a clone of this repo:
+Install through the Codex CLI:
 
 ```bash
-codex plugin marketplace add /absolute/path/to/Soul-System
+codex plugin marketplace add soul-system-works/Soul-System
 codex plugin add soul-system@soul-system-codex
 ```
 
-Restart Codex, open your project and run `$soul-system:soul-init`. It adds a
-managed block to `AGENTS.md` and uses the same record as Claude Code. Trust the
-plugin's hooks in Codex before relying on the gate; installing alone does not
-turn them on. Tested on the Codex CLI only. Details and limits:
-[`operations/codex.md`](operations/codex.md).
+For a local checkout, pass its absolute directory to `codex plugin marketplace add`
+in place of the GitHub slug.
+
+Start a new Codex session at the target project root and run `$soul-system:soul-init`.
+It previews a portable addition to `AGENTS.md` (or its active override) and uses
+the same record as Claude Code. If you previously initialized with a local contract
+path, run init once to migrate that block. In the CLI, review the bundled hooks
+with `/hooks` to enable automatic contract delivery and the completion reminder.
+Update a Git marketplace install with `codex plugin marketplace upgrade soul-system-codex`.
+Updates can require a fresh hook review. See the
+[Codex host guide](operations/codex.md) for coverage and supported workflows.
 
 ## The philosophy
 

@@ -45,53 +45,45 @@ that workflow; they do not change the contract's obligations.
 
 ## soul-init: Codex procedure
 
-This replaces the Claude initialization procedure, including its `@import`
-instructions and its Claude-only prohibition on writing anything beyond an import.
-It still references doctrine live; it never copies doctrine into the project.
-
-1. Verify `<plugin-root>/operations/CLAUDE.md` exists and read it. Use the session's
-   working directory as the adopting project, without searching upward. In the
-   Soul System source repository itself, use its existing `AGENTS.md`; do not run
-   the wiring helper on that repository.
-2. Read the active project instruction file (`AGENTS.override.md` if non-empty,
-   otherwise `AGENTS.md`) and the project policy file. Show the proposed managed
-   block or its delta before adding it to an existing file; obtain consent as the
-   Claude procedure does. Preserve all content outside the block.
-3. Run `python3 <plugin-root>/tools/codex-project.py show --project <project-root>`
-   FIRST: it prints the exact block, the chosen contract path and why, and writes
-   nothing. Show that output, ask for consent (end your turn), and only then run
-   `... wire --project <project-root>`. Quote paths as shell arguments. It appends or refreshes a marked live-reference
-   block; it does not scaffold or move records, edit ignores, or configure trust.
-4. Follow the shared steps 0–6 (`tools/init-status.py`: status → the plan →
-   carrying out, answers kept in `.soul/init.md`, so a project set up from Claude Code
-   is not asked again here). The plan is printed as text (`plan.text`, then each
-   question with its options, word for word) and the owner answers in a message;
-   nothing is recorded before that answer. Two items differ: **skip `import`** (the managed block
-   from step 3 is Codex's import; the helper's `status` checks it) and **skip
-   `mind`** (step 5 below). A chosen stage is written to the project policy file in
-   place of the project's `CLAUDE.md`. Keep the record at its existing location.
-5. Read an existing Mind explicitly and check that the managed block asks future
-   sessions to read it. Do not add `@` imports to `AGENTS.md`.
-6. Run the helper's `status --project <project-root>` command. Report a missing or
-   different contract as a wiring gap. The helper compares referenced content
-   with the currently installed contract; equality proves content, not model
-   loading or hook readiness. Check the host's instruction size budget across the
-   full instruction chain: an appended block can be truncated in a large file.
-   Read the files now to start following the contract;
-   restart to exercise startup delivery.
-7. Explain that the path is local to this installation. As with a Claude import,
-   another machine or a removed cache version may need init again. The helper
-   prefers an unversioned copy of the same contract (a local marketplace's source
-   directory; not the `.tmp` git clone, whose permanence is undocumented) over the
-   versioned cache directory; if
-   it prints that the reference is pinned to a plugin version, relay that: init
-   must be re-run after plugin updates. Prefer a stable clone for portable
-   development setups. After upgrades, resume checks for stale
-   paths/content. A trusted SessionStart hook supplies the installed contract
-   independently, but does not repair stale project instructions on its own.
-8. Hook trust must be reviewed in the host. Without a demonstrated working gate,
-   say the project has manual verification only. Do not enable hooks, modify global
-   configuration, or claim they are trusted as a side effect of init.
+1. Verify and read `<plugin-root>/operations/CLAUDE.md`. Use the session's
+   working directory as the adopting project. In the Soul System source repository,
+   use its existing `AGENTS.md` and skip the wiring helper. If onboarding starts
+   without a confirmed project directory, ask the owner to open the intended
+   project and invoke `$soul-system:soul-init` there before making any changes.
+2. Read the active project instruction and policy files. Run
+   `python3 <plugin-root>/tools/codex-project.py show --project <project-root>`.
+   It previews the portable managed block without writing. Show the preview if
+   there is a change, including when replacing an old machine-specific path.
+   Obtain the owner's consent and hold it until the shared setup plan is approved.
+   When the block is already current, skip the wiring question and write.
+3. Follow shared steps 0–6. Add `--codex` to every `init-status.py status`,
+   `explain`, and `revisit` call. This leaves Claude's contract and Mind imports
+   out of the Codex plan and keeps Claude's saved import preference on revisit.
+   Honor stop items and resolve duplicate records before writing. Show each
+   preliminary round in order. When `plan` is present, send its complete
+   `plan.prompt` field verbatim as one message, then end your turn. It includes
+   the plan, any record question, and the final decision including **Not now**.
+   Treat a record choice alone as an answer about storage. Wait for explicit
+   **Use default setup** or **Use this setup** before applying the plan.
+   Keep the existing record layout
+   and shared answers in `.soul/init.md`. Write Stage to the project policy file.
+4. Once the owner approves setup and any required vault choices are resolved, run
+   `python3 <plugin-root>/tools/codex-project.py wire --project <project-root>`
+   if they approved that change. With no setup plan or pending question, the
+   owner's approval of the wiring preview is sufficient. If instruction files
+   change while waiting, run the preview again and get approval for any new
+   target or block. If the owner declines setup, leave the pending changes
+   unapplied. The helper updates only the managed block, preserves surrounding
+   text, and stores no local contract path.
+5. Run the helper's `status --project <project-root>` command. Check for
+   `wiring: portable` and read an existing Mind explicitly. The reported contract
+   path is diagnostic and comes from the installed plugin. Check the host's
+   instruction size budget across the full chain. Restart to exercise startup
+   delivery. Project wiring and access to the contract do not establish hook trust.
+6. Review hooks in Codex using `/hooks` in the CLI or **Settings > Hooks** in
+   desktop. Changed bundled scripts may require a new review after an upgrade.
+   Without a demonstrated gate, use manual verification. Init does not configure
+   hook trust or enable the experimental Git secret guard.
 
 ## soul-resume: Codex wiring check
 
@@ -102,9 +94,10 @@ Replace shared resume step 0 with this check, then follow its steps 1 onward:
    If unknown, say startup loading is unconfirmed, then explicitly read the
    installed contract to repair this session. State that repair happened.
 2. Run `python3 <plugin-root>/tools/codex-project.py status --project <project-root>`.
-   A missing/unreadable/different reference requires `$soul-system:soul-init`. The source
-   repository's hand-authored `AGENTS.md` is an intentional exception to managed
-   wiring: verify its explicit pointers instead of adding a managed block.
+   If wiring is missing or legacy, offer `$soul-system:soul-init` to install the
+   portable block with consent. Resume can read the contract from its own plugin
+   root even when a legacy path is stale. In the Soul System source repository,
+   verify the explicit pointers in its hand-authored `AGENTS.md`.
 3. Locate the shared stores. Report ambiguity or missing records.
 4. Separate **scoped**, **startup observed**, and **Stop demonstrated**. A witness
    file or marker proves scope only. This session's `Soul Codex SessionStart hook
@@ -125,8 +118,7 @@ shared rule that an inherited pointer is a claim to verify.
 - **soul-distill:** read the actual store layout rather than assuming root files;
   follow the shared curation procedure. Startup reads an existing Mind without
   an import. A dual-tool project's existing Claude Mind import still matters.
-- **soul-prompt:** resolve contract paths from the managed block/helper or from
-  the loaded skill's plugin root, not from Claude import syntax. Use a fresh agent
+- **soul-prompt:** resolve the contract from the loaded skill's plugin root. Use a fresh agent
   with no inherited conversation if the host supports it, passing only the brief
   and file paths. If no such facility exists, report that context isolation is
   unavailable and leave a brief for a fresh session; do not imitate isolation by
@@ -159,16 +151,11 @@ shared rule that an inherited pointer is a claim to verify.
 - **soul-handoff:** preserve the shared cursor and provenance. When running in the
   Soul System source repo, route system lessons to its existing witness/ideas
   stores, not to an `upstream.md` aimed back at itself (known SOUL-187 gap).
-- **Upkeep's Stop check (SOUL-A032) is not wired for Codex.** Claude Code's
-  `hooks/upkeep.py` measures the context from the session transcript and blocks a Stop
-  once when the cursor is stale (or background work, a long cursor or a due Mind needs
-  it), and a SessionStart `compact` hook says to re-read the cursor after a summary.
-  One part is wired: at session start, `hooks/codex.py` adds the line saying Mind
-  changes wait in `.ai/distill/mind-held-*.md` (it reads no transcript). `hooks/codex.py` reads no transcripts by design, and where Codex records
-  the context size, or whether it fires a hook after a summary, has not been
-  checked. Under Codex, run `soul-handoff` unasked after a summary or a long
-  stretch of work (it then checks whether the Mind is due), unless `.soul/init.md`
-  holds `upkeep: off`.
+- **Upkeep:** the Codex adapter reports held Mind changes at startup. On a
+  compacted session it reminds the model to re-read an existing `.soul/handoff.md`
+  unless the project opted out with `upkeep: off`. Claude's transcript-based
+  Stop checks for a stale cursor, background work, cursor length, and Mind
+  upkeep remain Claude-only. Use `$soul-system:soul-handoff` at the end of work.
 
 ## Detector boundaries
 
@@ -198,7 +185,9 @@ Apply the completion discipline manually wherever automatic detection is absent.
 
 ## Sources and status
 
-Checked 2026-10-16 against the installed `codex-cli 0.163.0` help and official
+The original live CLI preview used `codex-cli 0.163.0`. Local marketplace
+installation and discovery of the portable wiring package were checked on
+`codex-cli 0.174.0`. See the official
 [plugin packaging](https://developers.openai.com/plugins/build/plugins),
 [hooks](https://learn.chatgpt.com/docs/hooks), and
 [AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md) guidance.

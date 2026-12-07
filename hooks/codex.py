@@ -194,16 +194,16 @@ def _guard_session_note(cwd):
         return f"Soul secret guard NOT armed under Codex ({type(exc).__name__})."
 
 
-def _held_note(cwd):
-    """The Mind changes soul-distill holds for the owner's yes, as Claude Code's
-    `upkeep.py --start` says them. A Codex session runs soul-distill too
-    (operations/codex.md), so a held file must reach the owner here as well: "a held
-    draft is not a question" (field report, SOUL-243). Reads no transcript. Never
-    raises: the contract context must still go out."""
+def _upkeep_note(cwd, source):
+    """Report held Mind changes at startup and remind Codex to resume after compaction."""
     try:
         spec = importlib.util.spec_from_file_location("soul_upkeep", ROOT / "hooks" / "upkeep.py")
         upkeep = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(upkeep)
+        if source == "compact":
+            if (Path(cwd, upkeep.CURSOR).is_file() and upkeep.upkeep_answer(cwd) != "off"):
+                return "Context was compacted. Before other work, re-read .soul/handoff.md."
+            return ""
         note = upkeep.held_note(cwd)
         return f"Tell the owner this line, as it is, in your first reply: {note}" if note else ""
     except Exception:
@@ -216,6 +216,7 @@ def _handle(data):
         return 0
     event = data.get("hook_event_name")
     if event == "SessionStart":
+        source = data.get("source")
         contract = (ROOT / "operations" / "CLAUDE.md").read_text(encoding="utf-8")
         _context(event, (
             f"Soul Codex SessionStart hook ran for session {data.get('session_id', 'unknown')}. "
@@ -224,8 +225,8 @@ def _handle(data):
             "project CLAUDE.md for local Register/Stage, the existing mind.md, and witness.md "
             "tail (root or .soul/). Codex does not expand @imports. "
             "Use $soul-system:soul-resume to check stale project wiring.\n\n" + contract
-            + (f"\n\n{note}" if (note := _guard_session_note(cwd)) else "")
-            + (f"\n\n{held}" if (held := _held_note(cwd)) else "")
+            + (f"\n\n{note}" if source != "compact" and (note := _guard_session_note(cwd)) else "")
+            + (f"\n\n{upkeep}" if (upkeep := _upkeep_note(cwd, source)) else "")
         ))
         return 0
     if event not in ("PreToolUse", "PostToolUse", "Stop"):

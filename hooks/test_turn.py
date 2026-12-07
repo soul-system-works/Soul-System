@@ -47,18 +47,21 @@ DONE = {"type": "text", "text": "All three parts are done."}
 NOTE = "<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n</task-notification>"
 
 
-def _scan(records):
+def _scan(records, last_message=None):
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as fh:
         for r in records:
             fh.write(json.dumps(r) + "\n")
         path = fh.name
     try:
-        return _mod._scan(path)
+        return _mod._scan(path, last_message)
     finally:
         os.unlink(path)
 
 
 CASES = [
+    ("request copy of an earlier edit does not ship a new turn",
+     [_user("review the result"), {"type": "api-request-blob",
+       "message": _assistant(EDIT)["message"]}, _assistant(DONE)], (False, True)),
     ("notification with harness metadata does not reset the turn",
      [_user("fix calc.py", promptSource="sdk"), _assistant(EDIT), _tool_result(),
       _assistant(AGENT), _tool_result(),
@@ -95,7 +98,17 @@ for name, records, want in CASES:
     ok = got == want
     failed += not ok
     print(f"{'ok  ' if ok else 'FAIL'} {name}: got {got}, want {want}")
-print(f"{'PASS' if not failed else 'FAIL'}  {len(CASES) - failed}/{len(CASES)} — turn slicing")
+# At Stop the final assistant text can reach the payload before the JSONL tail.
+payload_cases = [
+    ([_user("fix it"), _assistant(EDIT), _tool_result()], (True, True)),
+    ([_user("fix it"), _assistant(EDIT), _user("read only")], (False, True)),
+]
+for prompt_records, want in payload_cases:
+    got = _scan(prompt_records, "The update is complete.")
+    failed += got != want
+    print(f"Stop payload with partial transcript: got {got}, want {want}")
+total = len(CASES) + len(payload_cases)
+print(f"{'PASS' if not failed else 'FAIL'}  {total - failed}/{total} — turn slicing")
 # The checks above run on import; exit only as a script, so plain `pytest` can
 # collect this file instead of stopping at a module-level SystemExit (SOUL-224).
 if __name__ == "__main__":

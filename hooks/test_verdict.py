@@ -52,6 +52,16 @@ UPKEEP = _user("Stop hook feedback:\n[Soul upkeep · SOUL-A032] The handoff curs
 START = [_user("fix calc.py"), _say("The fix is done.")]
 
 CASES = [
+    ("request copy of gate feedback does not hide the genuine feedback",
+     START + [FEEDBACK, {"type": "api-request-blob", "message": {"role": "user",
+              "content": [{"type": "text", "text": FEEDBACK["message"]["content"]}]}},
+              _say("— Verified: checked heading")], "verified"),
+    ("reply present only in Stop payload -> verified",
+     START + [FEEDBACK], "verified", "— Verified: read README.md"),
+    ("payload gap alongside a transcript pass -> gap",
+     START + [FEEDBACK, _say("— Verified: heading")], "gap", "— Not verified: command"),
+    ("payload cannot attribute another hook's feedback to Soul",
+     START + [OTHER_HOOK], None, "— Verified: heading"),
     ("clean Verify line -> verified",
      START + [FEEDBACK, _say("Next: merge.\n— Verify: clean (pytest 12/12)")], "verified"),
     ("GAP Verify line -> gap",
@@ -119,7 +129,7 @@ DELEGATION_CASES = [
 ]
 
 
-def _run_hook(records, session_id=None, seed=(), prepare=None):
+def _run_hook(records, session_id=None, seed=(), prepare=None, last_message=None):
     """Run main() as a stop_hook_active stop; return (exit code, events written).
 
     `seed` lines are written to the sink first (raw, so a malformed one can be
@@ -139,6 +149,8 @@ def _run_hook(records, session_id=None, seed=(), prepare=None):
             prepare(tmp)
         before = len(open(sink).readlines()) if os.path.exists(sink) else 0
         hook_in = {"stop_hook_active": True, "cwd": tmp, "transcript_path": tpath}
+        if last_message is not None:
+            hook_in["last_assistant_message"] = last_message
         if session_id:
             hook_in["session_id"] = session_id
         stdin = io.StringIO(json.dumps(hook_in))
@@ -167,8 +179,8 @@ with mock.patch.object(sys, "stdin", io.StringIO('{"stop_hook_active": true, "cw
 failed = 0
 print(f"{'ok  ' if bad_code == 0 else 'FAIL'} malformed cwd -> exit 0: got {bad_code}")
 failed += bad_code != 0
-for name, records, want in CASES:
-    code, events = _run_hook(records)
+for name, records, want, *message in CASES:
+    code, events = _run_hook(records, last_message=message[0] if message else None)
     got = events[0]["data"]["verdict"] if events else None
     ok = (code == 0 and got == want and len(events) <= 1
           and all(e["type"] == "soul.gate.completion.verdict"

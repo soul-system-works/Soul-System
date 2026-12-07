@@ -98,8 +98,11 @@ def check():
             raise RuntimeError(f"Installed manifest is {manifest.get('version')}, source is {version}")
         if manifest["hooks"] != "./hooks/codex.json":
             raise RuntimeError("Codex manifest must select the Codex hook adapter")
+        onboarding = "skills/soul-init/SKILL.md"
+        if manifest.get("onboardingSkill") != f"./{onboarding}":
+            raise RuntimeError("Codex manifest must point onboarding at the Soul init skill")
         for relative in ("hooks/codex.json", "hooks/codex.py", "operations/CLAUDE.md",
-                         "operations/codex.md", "tools/codex-project.py"):
+                         "operations/codex.md", "tools/codex-project.py", onboarding):
             if not (installed_root / relative).is_file():
                 raise RuntimeError(f"Installed package is missing {relative}")
         expected = {"soul-system:" + path.parent.name for path in (ROOT / "skills").glob("*/SKILL.md")}
