@@ -195,7 +195,14 @@ def _guard_session_note(cwd):
 
 
 def _upkeep_note(cwd, source):
-    """Report held Mind changes at startup and remind Codex to resume after compaction."""
+    """The SessionStart upkeep line, or "". At a session start: the Mind changes
+    soul-distill holds for the owner's yes, as Claude Code's `upkeep.py --start` says
+    them. A Codex session runs soul-distill too (operations/codex.md), so a held file
+    must reach the owner here as well: "a held draft is not a question" (field report,
+    SOUL-243). After a compaction (source "compact"): only a reminder to re-read an
+    existing .soul/handoff.md, unless upkeep is off; the held note already went out at
+    the session's start. Reads no transcript. Never raises: the contract context must
+    still go out. Fence: hooks/test_codex.py."""
     try:
         spec = importlib.util.spec_from_file_location("soul_upkeep", ROOT / "hooks" / "upkeep.py")
         upkeep = importlib.util.module_from_spec(spec)

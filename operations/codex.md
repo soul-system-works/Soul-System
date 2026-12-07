@@ -18,10 +18,14 @@ that workflow; they do not change the contract's obligations.
   Codex listed the options and carried on, picking the recommended answers itself,
   including the git-tracking choice that `/soul-init` says cannot be defaulted.
   `AskUserQuestion` is a Claude tool name, not a requirement to call it in Codex.
-- For **local Stage policy**, read existing project `CLAUDE.md` if
-  present. This keeps one policy when Claude and Codex share a project. Otherwise
-  use root `AGENTS.override.md` if non-empty, else root `AGENTS.md`. This is the
-  **project policy file** for the shared skill's read/write instructions. Never
+- For **local Stage policy**, read the files Claude reads, in its order: root
+  `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `CLAUDE.local.md`, then a
+  non-empty root `AGENTS.override.md`. The first **Stage:** line found is the
+  stage (`init-status.py --codex` reads it so); a Stage kept in the gitignored
+  `CLAUDE.local.md` is never asked again into a tracked file. A new stage goes in
+  the **project policy file**: existing project `CLAUDE.md` if present, which keeps
+  one policy when Claude and Codex share a project; otherwise root
+  `AGENTS.override.md` if non-empty, else root `AGENTS.md`. Never
   replace `operations/CLAUDE.md`: that remains the canonical shared contract.
 - A non-empty root `AGENTS.override.md` takes precedence over root `AGENTS.md` in Codex.
   Report conflicting policy declarations in these files rather than silently
@@ -153,7 +157,11 @@ shared rule that an inherited pointer is a claim to verify.
   stores, not to an `upstream.md` aimed back at itself (known SOUL-187 gap).
 - **Upkeep:** the Codex adapter reports held Mind changes at startup. On a
   compacted session it reminds the model to re-read an existing `.soul/handoff.md`
-  unless the project opted out with `upkeep: off`. Claude's transcript-based
+  unless the project opted out with `upkeep: off`. That is one shared line in
+  `.soul/init.md`: it also runs Claude's upkeep Stop hook, the held-Mind note,
+  `soul-distill`'s self-runs and `soul-handoff`, so `init-status.py --codex` asks
+  Claude's upkeep question and only adds the compaction re-read to its choices.
+  Claude's transcript-based
   Stop checks for a stale cursor, background work, cursor length, and Mind
   upkeep remain Claude-only. Use `$soul-system:soul-handoff` at the end of work.
 

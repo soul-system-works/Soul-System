@@ -147,11 +147,21 @@ def main():
     prompt = codex_plan.get("prompt", "")
     check("Codex setup prompt includes the storage question and final approval choices",
           prompt.startswith(codex_plan["text"])
-          and "re-read an existing handoff after compaction" in prompt
+          and "re-read an existing handoff after compaction" in " ".join(prompt.split())
           and "Only on this machine" in prompt
           and "Nothing is written until you say go" in prompt
           and "- Use default setup" in prompt and "- Not now" in prompt
           and "prompt" not in st["plan"], prompt)
+    # The answer is the one `upkeep:` line Claude's upkeep hook, held-Mind notes and
+    # soul-distill read too, so Codex asks Claude's question and only adds compaction.
+    up = next(i for i in codex["items"] if i["key"] == "upkeep")["question"]
+    up_line = next(ln for ln in codex_plan["lines"] if ln["key"] == "upkeep")["default"]
+    check("Codex asks Claude's upkeep question, adding the compaction re-read",
+          up["text"] == "Should the Soul keep its notes up to date on its own?"
+          and "project notes" in up["options"][0]["description"]
+          and "after compaction" in up["options"][0]["description"]
+          and up_line["text"].startswith("On: refreshed on their own")
+          and "after compaction" in up_line["text"], (up, up_line))
     pc = repo(tmp, "codex-revisit", {".soul/init.md": "import: leave\nupkeep: off\n"})
     reply = run(env, "revisit", pc, "--codex")
     with open(os.path.join(pc, ".soul", "init.md"), encoding="utf-8") as file:
@@ -163,6 +173,12 @@ def main():
     codex, _, _ = plan_of(env, po, "--codex")
     stage = next(i for i in codex["items"] if i["key"] == "stage")
     check("Codex setup keeps the stage in an active override",
+          stage["action"] == "none" and stage["value"] == "prototype", stage)
+    pl = repo(tmp, "codex-local-stage", {"CLAUDE.md": "# Project\n",
+                                         "CLAUDE.local.md": "**Stage: prototype**\n"})
+    codex, _, _ = plan_of(env, pl, "--codex")
+    stage = next(i for i in codex["items"] if i["key"] == "stage")
+    check("Codex setup reads the stage from CLAUDE.local.md, as Claude setup does",
           stage["action"] == "none" and stage["value"] == "prototype", stage)
     # v3.13.0: the main set is plan lines, not a round; their pickers stay for Modify setup
     check("fresh: record, stage, names, upkeep are plan lines, not a round",

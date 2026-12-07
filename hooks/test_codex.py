@@ -99,6 +99,18 @@ class CodexEvents(unittest.TestCase):
             self.assertEqual(cursor.read_text(), "Keep the next step here.\n")
             guard.assert_not_called()
 
+    def test_compaction_does_not_repeat_held_mind_note(self):
+        # The held note goes out at startup; a compaction carries only the re-read.
+        held = self.project / ".ai" / "distill" / "mind-held-2026-11-17.md"
+        held.parent.mkdir(parents=True)
+        held.write_text("## Changes\n- cut item 4\n")
+        (self.project / ".soul").mkdir()
+        (self.project / ".soul" / "handoff.md").write_text("Next step.\n")
+        payload = json.loads(self.event("SessionStart", source="compact")[1])
+        context = payload["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Context was compacted. Before other work, re-read .soul/handoff.md.", context)
+        self.assertNotIn("Mind change", context)
+
     def test_ordinary_soul_word_does_not_scope(self):
         (self.project / "AGENTS.md").write_text("Soul music project.\n")
         self.assertEqual(self.event("SessionStart"), (0, "", ""))

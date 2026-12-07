@@ -60,6 +60,15 @@ CASES = [
      START + [FEEDBACK], "verified", "— Verified: read README.md"),
     ("payload gap alongside a transcript pass -> gap",
      START + [FEEDBACK, _say("— Verified: heading")], "gap", "— Not verified: command"),
+    # Any gap line wins, whichever copy carries it: a payload pass does not clear
+    # a gap the transcript already holds.
+    ("transcript gap alongside a payload pass -> gap",
+     START + [FEEDBACK, _say("— Not verified: command")], "gap", "— Verified: heading"),
+    # The transcript keeps a trailing newline the payload trims. Appending that copy
+    # again would re-pair the unclosed last fence and expose the fenced gap line.
+    ("payload copy of a transcript reply ending in a newline is not appended",
+     START + [FEEDBACK, _say("```\n— Not verified: example\n```\n— Verified: ran it\n```\n")],
+     "verified", "```\n— Not verified: example\n```\n— Verified: ran it\n```"),
     ("payload cannot attribute another hook's feedback to Soul",
      START + [OTHER_HOOK], None, "— Verified: heading"),
     ("clean Verify line -> verified",

@@ -847,15 +847,14 @@ def check_stage(c, *, codex=False):
     # Every instruction file: /soul-stage writes root CLAUDE.md (AGENTS.md in a Codex-only
     # project; CLAUDE.local.md when the wiring is there), which need not be the file
     # holding the import.
+    # Codex reads the same files in the same order, so a Stage kept in CLAUDE.local.md
+    # is found and never asked again into a tracked CLAUDE.md (review of the Codex
+    # branch); it adds a non-empty AGENTS.override.md, which Codex loads instead of
+    # AGENTS.md. Fence: tools/test_init_status.py (Codex stage cases).
     p = c["project"]
     files = IMPORTERS
-    if codex:
-        if os.path.isfile(os.path.join(p, "CLAUDE.md")):
-            files = ("CLAUDE.md",)
-        elif (_read(os.path.join(p, "AGENTS.override.md")) or "").strip():
-            files = ("AGENTS.override.md",)
-        else:
-            files = ("AGENTS.md",)
+    if codex and (_read(os.path.join(p, "AGENTS.override.md")) or "").strip():
+        files = IMPORTERS + ("AGENTS.override.md",)
     phase = None
     for f in files:
         for ln in (_read(os.path.join(p, f)) or "").splitlines():
@@ -872,9 +871,8 @@ def check_stage(c, *, codex=False):
         return _recorded("stage", rec, detail="No stage chosen — treated as released until "
                          "you choose (/soul-stage)." + note)
     if rec:
-        locations = files[0] if codex else (
-            "CLAUDE.md, .claude/CLAUDE.md, AGENTS.md or CLAUDE.local.md"
-        )
+        names = [f.replace(os.sep, "/") for f in files]
+        locations = ", ".join(names[:-1]) + " or " + names[-1]
         return _item("stage", "ask", rec[0], rec[1], "recorded",
                      "Recorded {}, but no **Stage:** line is in {}.".format(rec[0], locations) + note)
     return _item("stage", "ask", detail="No **Stage:** line; treated as released." + note)
@@ -1046,18 +1044,27 @@ def check_upkeep(c):
 
 # ---------------------------------------------------------------- questions and rounds
 
-CODEX_UPKEEP_QUESTION = {
-    "group": "main", "multi": False,
-    "text": "Should Codex re-read the handoff after compaction?",
-    "options": [
-        {"value": "on", "label": "Yes", "description": "re-read an existing handoff after compaction"},
-        {"value": "off", "label": "No", "description": "leave the compaction reminder off"},
-    ],
-}
+# What `upkeep` also does under Codex (hooks/codex.py _upkeep_note), added to Claude's
+# own wording. Codex asks Claude's question, never one of its own: the answer is the one
+# `upkeep:` line in .soul/init.md that Claude's upkeep Stop hook, the held-Mind note,
+# soul-distill's self-runs and soul-handoff read too, so a compaction-only question
+# would set all of those unseen (review of the Codex install branch).
+CODEX_UPKEEP = {"on": "; under Codex, also a reminder to re-read an existing handoff "
+                      "after compaction",
+                "off": "; under Codex, no handoff reminder after compaction"}
+
+
+def _question(key, codex=False):
+    """QUESTIONS[key], with the Codex additions to `upkeep` when codex is set."""
+    q = QUESTIONS[key]
+    if codex and key == "upkeep":
+        q = dict(q, options=[dict(o, description=o["description"] + CODEX_UPKEEP[o["value"]])
+                             for o in q["options"]])
+    return q
 
 
 def render_question(key, public=None, vault=None, path=None, n=None, members=(), *, codex=False):
-    q = CODEX_UPKEEP_QUESTION if codex and key == "upkeep" else QUESTIONS[key]
+    q = _question(key, codex)
     text, rec = q["text"], 0
     if key == "stage":  # how settled a project is only the owner knows
         rec = None
@@ -1355,8 +1362,7 @@ def _says(c, key, value):
     label, says, adds = PLAN[key]["values"][value]
     says = says.replace("|", "", 1)
     if c.get("codex") and key == "upkeep":
-        says = ("On: re-read an existing handoff after compaction." if value == "on"
-                else "Off: no handoff reminder after compaction.")
+        says = says[:-1] + CODEX_UPKEEP[value] + "."
     if key == "line-endings" and value == "yes":
         e = c.get("eol") or {"files": 0, "adds_rule": True, "repos": 1}
         n = e["files"]
@@ -1545,8 +1551,7 @@ def _choices(key, *, codex=False):
         m = QUESTIONS["extras"]["members"][key]
         return [("yes", m["label"], m["description"]),
                 ("declined" if key == "history-scan" else "no", "No", EXTRA_NO[key])]
-    q = CODEX_UPKEEP_QUESTION if codex and key == "upkeep" else QUESTIONS[key]
-    return [(o["value"], o["label"], o["description"]) for o in q["options"]]
+    return [(o["value"], o["label"], o["description"]) for o in _question(key, codex)["options"]]
 
 
 def _sentence(text):

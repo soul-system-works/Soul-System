@@ -100,13 +100,20 @@ for name, records, want in CASES:
     print(f"{'ok  ' if ok else 'FAIL'} {name}: got {got}, want {want}")
 # At Stop the final assistant text can reach the payload before the JSONL tail.
 payload_cases = [
-    ([_user("fix it"), _assistant(EDIT), _tool_result()], (True, True)),
-    ([_user("fix it"), _assistant(EDIT), _user("read only")], (False, True)),
+    ([_user("fix it"), _assistant(EDIT), _tool_result()], "The update is complete.",
+     (True, True)),
+    ([_user("fix it"), _assistant(EDIT), _user("read only")], "The update is complete.",
+     (False, True)),
+    # The payload is matched on its own: "...them all" + "Done reading..." must not
+    # join into "all done".
+    ([_user("fix it"), _assistant({"type": "text", "text": "Done reading the config."}),
+      _assistant(EDIT), _tool_result()], "I updated them all", (True, False)),
 ]
-for prompt_records, want in payload_cases:
-    got = _scan(prompt_records, "The update is complete.")
+for prompt_records, message, want in payload_cases:
+    got = _scan(prompt_records, message)
     failed += got != want
-    print(f"Stop payload with partial transcript: got {got}, want {want}")
+    print(f"{'ok  ' if got == want else 'FAIL'} Stop payload with partial transcript: "
+          f"got {got}, want {want}")
 total = len(CASES) + len(payload_cases)
 print(f"{'PASS' if not failed else 'FAIL'}  {total - failed}/{total} — turn slicing")
 # The checks above run on import; exit only as a script, so plain `pytest` can

@@ -239,7 +239,11 @@ def _read_verdict(transcript_path: str, last_message=None):
     )
     # Stop can deliver the reply before its text reaches the transcript.
     # Only use it after the transcript attributes the block to our checklist.
-    if isinstance(last_message, str) and last_message and not reply.endswith(last_message):
+    # Compare stripped: the payload is trimmed, the transcript text can keep a
+    # trailing newline, and a second copy can re-pair an unclosed ``` fence and
+    # expose a fenced gap line. Fence: test_verdict.py (trailing-newline case).
+    if (isinstance(last_message, str) and last_message.strip()
+            and not reply.rstrip().endswith(last_message.strip())):
         reply += "\n" + last_message
     return _classify_reply(reply)
 
@@ -331,8 +335,10 @@ _SOUL_MARKERS = (
 # non-Soul project whose AGENTS.md said "Keep a witness.md of test runs." an
 # armed gate and a new .soul/events.jsonl (fresh-context review of the Codex
 # branch, 2026-10-19 — demonstrated, not theorized). tools/codex-project.py's
-# block carries the contract path and $soul-system:soul-* names, so it still
-# scopes. Fence: hooks/test_scope.py cases 12-14.
+# block no longer carries the contract path (the plugin supplies the contract);
+# it scopes only on "soul-resume", in its $soul-system:soul-resume line, so that
+# line must stay in the block. Fence: hooks/test_scope.py cases 12-14 (14 runs
+# the real writer).
 _AGENTS_MARKERS = tuple(m for m in _SOUL_MARKERS if m != "witness.md")
 _AGENTS_FILES = ("AGENTS.md", "AGENTS.override.md")
 
@@ -401,9 +407,7 @@ def _scan(transcript_path: str, last_message=None):
     turn = records[start:]
 
     shipped = False
-    # The Stop payload can carry the final reply before the JSONL write lands.
-    # The edit must still come from the current transcript turn.
-    claim_text = [last_message] if isinstance(last_message, str) else []
+    claim_text = []
     for rec in turn:
         for block in _content(rec):
             if not isinstance(block, dict):
@@ -423,6 +427,12 @@ def _scan(transcript_path: str, last_message=None):
                 claim_text.append(block.get("text", ""))
 
     claimed = bool(_CLAIM_RE.search(" ".join(claim_text)))
+    # The Stop payload can carry the final reply before the JSONL write lands; the
+    # edit must still come from the current transcript turn. The payload is matched
+    # on its own, never joined to transcript text: "...them all" + "Done reading..."
+    # would read as "all done". Fence: test_turn.py (payload cases).
+    if not claimed and isinstance(last_message, str):
+        claimed = bool(_CLAIM_RE.search(last_message))
     return (shipped, claimed)
 
 
