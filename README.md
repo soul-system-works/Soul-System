@@ -1,0 +1,145 @@
+# Soul System
+
+A project memory and a "done" check for AI coding sessions, in Claude Code
+(and Codex, as a preview).
+
+Every new AI session starts without the decisions made before it, the reasons
+behind them, or what was half-finished, and a session will say "done" without
+having run anything. The Soul keeps a short record in your project and checks a
+"done" claim before it reaches you.
+
+<p align="center">
+  <img src="docs/media/handoff-resume.gif" alt="Animation: a session ends before the work does; /soul-handoff writes .soul/handoff.md (where we are, next step, pointers); the next session runs /soul-resume and continues with nothing re-derived." width="100%">
+</p>
+
+## Install
+
+In Claude Code:
+
+```
+/plugin marketplace add WyrdLab/Soul-System
+/plugin install soul-system@soul-system
+```
+
+Then, in your project:
+
+```
+/soul-init
+```
+
+The first run shows the whole setup as one plan before it writes anything, and
+asks one question: where the record lives (and, if the project already has a
+`CLAUDE.md`, whether to add the Soul line to it). Everything else has a default you can
+change (the stage stays unset), and the answers are kept in `.soul/init.md`. Run
+it again any time: it says what is set, repairs what broke, and asks only what is
+new.
+
+## What you get
+
+- **One page of rules the AI reads**: ten rules, such as "nothing is done until
+  it is verified by running it" and "never invent history". `/soul-init` links the page into your
+  project, so it updates with the plugin.
+- **A record in your project**: `.soul/witness.md` (what happened, and why),
+  `.soul/ideas.md` (what might), and later `mind.md` (the few facts a new session
+  cannot work out for itself) and, if you want one, `.soul/plan.md` (the agreed
+  work, in order; the handoff offers it once).
+- **A completion gate**: a hook that stops a session from ending on an unverified
+  "done".
+- **A secret guard** (experimental): checks the AI's commits for credentials
+  (with gitleaks installed) and for names you list as private.
+
+| Command | When |
+|---|---|
+| `/soul-init` | Once per project; again any time to check and repair |
+| `/soul-resume` | Starting a session: pick up where the last one stopped |
+| `/soul-handoff` | Ending a session: leave the next one a note |
+| `/soul-capture` | Keep an idea, or a record of what happened |
+| `/soul-next` | What to do next, from the record |
+| `/soul-discuss` | Test an idea against rivals and objections before building it |
+| `/soul-explain` | Explain where things stand, without deciding anything |
+| `/soul-restate` | Before acting on a long message: say back what you asked, line by line, and wait for your yes |
+| `/soul-debrief` | Back from a long or unattended run: one page on what it found, how sure, and what next (experimental) |
+| `/soul-distill` | Compress a grown record into `mind.md` |
+| `/soul-stage` | Declare prototype, pre-release or released |
+| `/soul-prompt` | Turn a rough prompt into a clear one |
+| `/soul-workflow` | Have other models (Claude, Codex, a local model) build or review; checks and judgment stay here — [how to use it](docs/workflows.md) |
+| `/soul-migrate` | Move a project to another computer |
+| `/soul-help` | A short tour |
+
+<p align="center">
+  <img src="docs/media/session-loop.svg" alt="The session loop: /soul-resume, /soul-next, the work (capture, discuss, explain, build), /soul-handoff, and back; the work and the handoff write to the record (witness, ideas, plan); outside tools such as grilling plug into the work." width="70%">
+</p>
+
+A session's loop. Outside tools plug into the work: `grilling`, from
+[Matt Pocock's skills](https://github.com/mattpocock/skills) (installed separately), is one example.
+
+In Claude Code the commands carry the plugin's name: `/soul-system:soul-capture`.
+Keeping every project's record in one private repo: the
+[Soul vault](docs/adr/0001-soul-vault.md). Day to day, who does what:
+[`docs/using-the-soul.md`](docs/using-the-soul.md).
+
+## Does it help?
+
+We measured it. On current models it does not make the work itself better:
+quality tied whether a session had the Soul, a careful `CLAUDE.md`, or a
+five-minute one. What changes is what carries between sessions.
+A decision written in the record stopped a later session from undoing it (5 of 5
+sessions without the record drifted, 0 of 5 with it), and the strongest model
+drifted too when the record was missing (pre-registered experiments, May–June 2026).
+
+## Codex (preview)
+
+Install through the Codex CLI:
+
+```bash
+codex plugin marketplace add WyrdLab/Soul-System
+codex plugin add soul-system@soul-system-codex
+```
+
+For a local checkout, pass its absolute directory to `codex plugin marketplace add`
+in place of the GitHub slug.
+
+Start a new Codex session at the target project root and run `$soul-system:soul-init`.
+It previews a portable addition to `AGENTS.md` (or its active override) and uses
+the same record as Claude Code. If you previously initialized with a local contract
+path, run init once to migrate that block. In the CLI, review the bundled hooks
+with `/hooks` to enable automatic contract delivery and the completion reminder.
+Updating: see below. See the [Codex host guide](operations/codex.md) for coverage and supported workflows.
+
+## Updates
+
+Each release raises the plugin's version number; that is the change both tools look for.
+
+- **Claude Code:** turn on auto-update once, in `/plugin` → Marketplaces →
+  soul-system → enable auto-update. It is off by default for marketplaces outside
+  Anthropic's, and a plugin cannot turn it on for you. A new version loads at the next
+  start (or `/reload-plugins`). By hand: `claude plugin update soul-system@soul-system`.
+- **Codex:** the CLI (0.174.0) refreshes Git marketplaces when it starts, though its
+  docs do not say so. If a new version has not arrived, run
+  `codex plugin marketplace upgrade soul-system-codex` and start a new session. An
+  update can ask for a fresh hook review (`/hooks`).
+
+## The philosophy
+
+The rules came out of a longer book for people, `philosophy/the-soul.md`, with
+names for the perspectives careful work takes (the Witness, the Council, the
+Judge). The AI never reads it; it is there when you want the why. The book
+draws the roles and how they fit together near its start.
+
+## Contributing
+
+Clone the repo to a stable place and point your skills at the clone (a symlinked
+skills folder); `/soul-init` then writes each project's import against the clone,
+so your edits to the rules reach every project at once.
+
+```
+operations/   The page of rules the AI reads (operations/CLAUDE.md)
+skills/       The /soul-* commands
+hooks/        The completion gate, the secret guard, plugin hooks
+tools/        Scripts the commands run (vault, line endings, layout, migrate)
+philosophy/   The book for people
+docs/         Specs, decisions (adr/), user guides
+```
+
+`AGENTS.md` points other agent tools (Cursor, Aider, Gemini CLI, Zed) at the
+same entry points. See `CONTRIBUTING.md`, `GOVERNANCE.md` and `LICENSE` (MIT).
