@@ -1,0 +1,111 @@
+# Release decision: Anthropic's plugin directory
+
+**Date:** 2026-12-11 · **Version reviewed:** 3.24.0 · **Decided by:** the owner, after a
+read-only review of this repo and two rounds of questions. This settles idea I108
+(whether to list Soul in the directory).
+
+## The decision
+
+**Ship after specific fixes.** Soul clears a reasonable release bar: the validator
+passes, every hook stays silent outside Soul projects, lets the user's work through when
+it fails, and cannot loop, and all test suites pass. A few problems would be much worse
+to fix once strangers have installed it, so those come first (below). Nothing on the
+list needs a long redesign, so there is no reason to wait for a larger milestone.
+
+**Version number:** the first fix changes what `/soul-init` writes into a user's project,
+so the release that carries these fixes should be **4.0.0**. (Recommended; the owner
+confirms when the release is cut.)
+
+## Blockers: fix before submitting
+
+| # | Problem | Fix | Effort |
+|---|---|---|---|
+| 1 | The rules stop loading after the first update. A plugin listed from its own repo (260 of 316 listings in Anthropic's own marketplace, Soul's case) exists only in a folder named after its version; the directory's own install path is inferred to work the same way, untested. `/soul-init` points the project's `CLAUDE.md` at that folder. An update leaves the old folder marked orphaned and it is removed later, so the rules keep loading the old version for a while, then drop out with no warning. | `/soul-init` keeps a copy of the rules inside the project and points `CLAUDE.md` at the copy; the session-start hook refreshes the copy when the plugin is newer. Users never re-run `/soul-init` after an update. This also removes the "load files from outside this project" prompt. The owner's existing projects re-run `/soul-init` once. | ~1 day |
+| 2 | `/soul-capture` can create a `.soul/` record in a project that never ran `/soul-init`: the model may start it unasked, and it creates the record when none exists (`skills/soul-capture/SKILL.md`, "If neither exists"). | Capture only where a Soul record already exists; say so in the description and the first step. | 1–2 h |
+| 3 | Native Windows does not work: every hook runs `python3`, which Windows usually lacks, and the secret guard uses calls Windows does not have (`signal.SIGHUP`, `os.getuid`, and `os.killpg` with `signal.SIGKILL` on a timeout). | Hooks find Python under Windows' names (`py`, `python`); guard those calls; then one real session in Claude Code on native Windows, not WSL. macOS stays "should work, not tested". | ~1 day |
+| 4 | No icon. The directory sets the listing icon once, at the first submission, and it cannot be changed later. | The owner picks or approves a square PNG, 512–2048 px, under 2 MB, at `.claude-plugin/icon.png`. | owner |
+| 5 | A network host is not declared: the secret guard runs `gh repo view` (api.github.com) at commit and push. | Declare `api.github.com` under `network.hosts` in `plugin.json`. | 10 min |
+| 6 | In projects whose record is tracked in their own git (no vault, not kept local-only), a Mind refresh commits into the user's own repo, onto whatever branch is checked out — it can turn up in their pull request. (With a vault it commits to the vault, which the user set up for that; no change there.) | Record tracked in the project's git: update the file, say "commit it with your work", do not commit. Upkeep stays on. | 1–2 h |
+| 7 | What users read is written in this project's in-house language: skill and hook descriptions use "the Body" and internal IDs (e.g. A032, F044). | Plain words in everything users see: descriptions, the hooks description, messages to the user. The in-house terms stay in the philosophy book and this repo's own notes. | ~½ day |
+| 8 | The secret guard is labelled "experimental", is on by default in Soul projects, and changes how git finds its hooks for the whole session (tools such as husky cannot install hooks then). Nothing tells a new user. | Keep it on by default; drop "experimental"; `/soul-init` says in one line what it does and how to turn it off; the README says the same. | 30 min |
+| 9 | The names other people's projects will depend on are not written down as fixed. | Write down that the `/soul-*` command names and the `.soul/` file names (`witness.md`, `ideas.md`, `handoff.md`, `plan.md`, `mind.md`, `init.md`, `upstream.md`, `private-names.txt`) are fixed from listing on; what is inside them keeps changing, and new commands can still be added. A test that fails if a name changes. | 30 min |
+| 10 | The first-run path has never been run end to end on a clean setup. | Install from the marketplace into a clean Claude Code profile, open a non-Soul project (expect silence), then run `/soul-init` and a second session (expect the rules and the Mind to load). Covers plan items PL20 and PL37. | ~2 h |
+
+## Cheap fixes: do before submitting if quick
+
+- README: Python 3 required; how to install from the directory; supported platforms
+  (Linux, WSL, native Windows; macOS untested); what the hooks do. 30 min.
+- The completion check's Stop entry has no `timeout` in `hooks/hooks.json`; the other six
+  do. 1 min.
+- `tools/init-status.py` reports a project as wired when only `AGENTS.md` loads the
+  rules, which Claude Code does not read. 1 h with a test.
+- `tools/test_codex_project.py`'s source-repo test runs against the live repo; point it at
+  a copy. 15 min.
+- `tools/test_eol.py` was failing on main (plan item PL12); check and close. 15 min.
+- Docs that may still say plans go to `.ai/` (PL14). 30 min.
+- `~/.claude/soul-private-names.txt` is created in the home folder and stays after
+  uninstall (the guard's wrapper folder lives in the plugin's data folder, which
+  uninstall removes, unless that folder is unset); say so in the README. 15 min.
+- The LICENSE says "Scott G", the manifest "Scott Greenwood": make them match. 1 min.
+- A few docs and one test show the owner's own folder paths (`docs/specs/`,
+  `hooks/test_scope.py`, `operations/contract-reasons.md`, `SYSTEM-VERSION.md`); optional clean-up. 20 min.
+- Re-run the full-tree private-name scan on the final tree before submitting (clean on
+  2026-12-11). 30 min.
+
+## After release
+
+- **Deep reviews of six skills** (each is touched by a blocker, but deserves a full
+  read): soul-init, soul-capture, soul-distill, soul-handoff, soul-workflow, soul-migrate.
+- **Move incident history out of the skill bodies** into each skill's `HISTORY.md`
+  (context cost on every run). 1–2 days.
+- **Claude Code and Codex in one repo:** the two installs can run different rule
+  versions; the Codex block, if Claude imports `AGENTS.md`, gives Claude-wrong
+  instructions; the completion check's 45-minute pause is shared between the two tools.
+- **Scope is a text match:** a non-Soul `CLAUDE.md` that mentions `witness.md` turns the
+  hooks on.
+- **Check that `.soul/events.jsonl`** (it holds session ids, local only) is git-ignored
+  in projects without a vault.
+- **Test Cowork** (the directory reaches it; hooks load there, whether Soul's Python
+  hooks run is unknown) and **macOS**.
+- **Open ideas** (all research, experiments or later features):
+  - Records and the Mind: I027, I034, I037, I065, I088, I093, I100, I104, I106
+  - Commands and workflow: I001, I002, I004, I010, I014, I022, I023, I058, I072, I081,
+    I087, I089, I090, I094, I105, I107, I110, I111
+  - Measurement and experiments: I005, I011, I040, I041, I042, I045, I046, I073, I074,
+    I075, I077, I083
+  - Wording and presentation: I009, I021, I025, I028, I050, I051, I052, I054, I056, I057
+  - Distribution and other tools: I003, I019, I039, I043, I047, I091, I095, I097, I099
+    (format review: plain markdown stays, see below)
+  - Other: I016 (first-run noise; confirm in blocker 10's run and close), I020, I048,
+    I053, I059, I060
+  - Parked: I036 (settled by blocker 1), I064, I068
+- **Plan items:** PL05 (wayfinder trial, waits on a question to the testbed project), PL08–PL11, PL17–PL19, PL24, PL26,
+  PL28–PL30, PL32–PL34, PL36, PL38. (PL12 and PL14 are cheap fixes above; PL20 and
+  PL37 are covered by blocker 10.)
+
+## Decided not to do
+
+- **Re-run `/soul-init` after every update** (keep pointing at the install folder):
+  rejected; it breaks silently when a user forgets.
+- **Paste the rules in through a session-start hook:** does not fit; on 2026-10-22 hook
+  output reached the session only as a ~2 KB preview, and the rules are 6 KB.
+- **Secret guard off by default:** no. The owner uses it daily; it stays on, explained.
+- **Upkeep off by default for new users:** no. It stays on; only the auto-commit into
+  the user's own repo changes (blocker 6).
+- **List native Windows as untested:** no. It is made to work and tested (blocker 3).
+- **Switch to `AGENTS.md` as the main instruction file:** not now. The reading code
+  already handles both files, so it can be added later without breaking anyone.
+- **Change the record format to JSON** (idea I099): no. Plain markdown is fixed with the
+  file names (blocker 9).
+- **Ask GitHub Support to delete pull request #1's old commits:** no. They hold the
+  repo's history to 2026-12-07, which was public anyway; the 2026-12-11 fresh start was a
+  tidy-up, not a leak.
+
+## Still unknown
+
+- Whether a directory install lands in a version-named folder the way a marketplace
+  install does (inferred; blocker 1's fix works either way).
+- Whether the name `soul-system` is free in the whole directory (it is not in Anthropic's
+  marketplace as cached on this machine).
+- How a directory reviewer treats Python hooks: the docs say a hook that runs a
+  non-shell script is held for a person to review.
